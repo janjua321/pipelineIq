@@ -6,7 +6,7 @@ import io
 import random
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import TypedDict
@@ -40,9 +40,12 @@ class GenerationConfig:
     null_product_ids: int = 0
     invalid_quantities: int = 0
     invalid_prices: int = 0
+    event_date: str = "2026-01-01"
 
     def validate(self) -> None:
         """Reject impossible requests instead of silently clipping defect counts."""
+        if date.fromisoformat(self.event_date).isoformat() != self.event_date:
+            raise ValueError("event_date must be a canonical YYYY-MM-DD date")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", self.batch_id):
             raise ValueError("batch_id must be 1–64 letters/digits/hyphens/underscores, starting with a letter or digit")
         if self.rows < 0 or not 0 <= self.drop_rows <= self.rows:
@@ -56,14 +59,14 @@ class GenerationConfig:
 
 
 def generate_transactions(config: GenerationConfig) -> list[Transaction]:
-    """Use a local RNG and a fixed UTC day; never use the current clock.
+    """Use a local RNG and an explicit UTC day; never use the current clock.
 
     Duplicate IDs replace keys in existing rows, without appending rows. Other
     defects are sampled independently, so their categories may overlap.
     """
     config.validate()
     rng = random.Random(config.seed)
-    start = datetime(2026, 1, 1, tzinfo=UTC)
+    start = datetime.combine(date.fromisoformat(config.event_date), datetime.min.time(), tzinfo=UTC)
     transactions: list[Transaction] = []
     for index in range(config.rows - config.drop_rows):
         transactions.append({
@@ -121,6 +124,7 @@ def main() -> None:
     parser.add_argument("--batch-id", required=True, help="Business batch identifier and output filename stem")
     parser.add_argument("--rows", type=int, default=100, help="Row count before volume reduction (default: 100)")
     parser.add_argument("--seed", type=int, default=42, help="Repeatable random seed (default: 42)")
+    parser.add_argument("--event-date", default="2026-01-01", help="Synthetic UTC day, YYYY-MM-DD (default: 2026-01-01)")
     parser.add_argument("--output-dir", type=Path, default=Path("data/source"))
     for flag, description in (
         ("drop-rows", "Number of rows to omit from the requested volume"),

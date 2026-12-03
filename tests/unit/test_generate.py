@@ -38,6 +38,22 @@ def test_seed_repeats_values_without_changing_global_random_state() -> None:
     assert random.getstate() == state
 
 
+def test_event_date_changes_only_the_synthetic_day():
+    base = GenerationConfig(batch_id="dated", rows=6)
+    original = generate_transactions(base)
+    later = generate_transactions(replace(base, event_date="2026-03-04"))
+    for before, after in zip(original, later):
+        assert after["transaction_timestamp"].startswith("2026-03-04T")
+        assert before | {"transaction_timestamp": after["transaction_timestamp"]} == after
+
+
+@pytest.mark.parametrize("event_date", ["2026-02-30", "2026-2-01", "20260201", "now"])
+def test_invalid_event_date_rejected(tmp_path, event_date):
+    with pytest.raises(ValueError):
+        write_batch(GenerationConfig(batch_id="invalid-day", event_date=event_date), tmp_path / "source")
+    assert not (tmp_path / "source").exists()
+
+
 def test_business_keys_differ_between_batches() -> None:
     first = generate_transactions(GenerationConfig(batch_id="batch-a"))
     second = generate_transactions(GenerationConfig(batch_id="batch-b"))

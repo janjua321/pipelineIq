@@ -4,13 +4,14 @@ A local-first learning project for data pipeline observability and, eventually,
 evidence-grounded incident investigation. This README documents the runnable
 project; the local agent brief is intentionally excluded from version control.
 
-**Current scope: Milestones A and B implemented (A1–A6, B1–B5).** Synthetic retail CSVs flow through raw Bronze
+**Current scope: Milestones A/B and C1 evaluation history implemented.** Synthetic retail CSVs flow through raw Bronze
 Delta tables into typed, validated Silver tables and quarantine with reason codes.
 The end-to-end runner adds Gold, persisted run metrics, safe reruns, and retry isolation.
 B1 translates those reports into validated, generic monitoring events without starting Spark.
 B2 persists events and named metrics in PostgreSQL. B3 adds a local FastAPI submission/query API.
 B4 adds a local Airflow DAG with processing retries and failure publication.
-B5 adds a bounded execution-history report. Statistical checks, ML and AI follow in later milestones.
+B5 adds a bounded execution-history report. C1 builds real, reproducible evaluation
+observations with labels separate from measurements. Statistical checks and ML follow next.
 See [the monitoring contract](docs/monitoring-events.md) for B1's fields and semantics.
 See [the progress log](docs/PROGRESS.md) for actual verification results.
 
@@ -169,7 +170,8 @@ and quarantine belong to A4.
 choices. The same configuration and generator version produce the same CSV bytes
 in our Python 3.12 environment. The seed changes customer/product choices, amounts,
 and timestamps; business keys remain tied to batch ID and row number. Timestamps
-use the fixed UTC day 2026-01-01, never today's date. Volume reduction retains a
+default to the fixed UTC day 2026-01-01, never today's date. Use
+`--event-date YYYY-MM-DD` to choose another synthetic day; C1 uses consecutive dates. Volume reduction retains a
 prefix of the corresponding healthy batch before defects are injected.
 
 **Source format:** columns are `transaction_id`, `customer_id`, `product_id`,
@@ -479,10 +481,13 @@ while local Delta outputs are reproduced with the commands above.
 - `orchestration/dags/retail_pipeline.py`, `orchestration/worker.py`: DAG and isolated processing/publication bridge.
 - `monitoring/history.py`: bounded comparisons, version groups and processing totals.
 - `docs/orchestration.md`, `docs/history.md`: setup, semantics and exercises for B4/B5.
+- `evaluation/corpus.py`, `scripts/corpus.sh`: versioned corpus preparation, execution, resume and export.
+- `docs/evaluation-corpus.md`: C1 split rules, leakage boundaries, provenance and exercises.
 - `docs/PROGRESS.md`: decisions, measured results, blockers, and next batch.
 
 Milestone B1–B5 are implemented: generic events, PostgreSQL storage, a local API,
-Airflow orchestration and a history report. Next is C1: deterministic evaluation history.
+Airflow orchestration and a history report. C1 adds deterministic evaluation history;
+next is C2: transparent thresholds and rolling baselines.
 See the [architecture](docs/architecture.md) for subsystem boundaries.
 
 **Exercise:** inspect `data/quarantine/a2-incident-001` and find a row with multiple
@@ -743,4 +748,44 @@ bash scripts/airflow.sh python tests/airflow/check_dag.py
 These checks retain generated evidence in ignored data directories and use the
 separate test database. The normal `scripts/test.sh` suite tests the worker/history
 without requiring Airflow in the project environment; the separate commands above
-verify the real DAG. Milestone C has not started.
+verify the real DAG. C1 is documented below.
+
+
+## Deterministic evaluation corpus (C1)
+
+C1 prepares 48 independent observations and executes the real pipeline for each:
+24 healthy baseline observations, then validation and test sets of 12 each. Each
+held-out set contains six healthy runs and six injected incident types. Source
+volumes/seeds and consecutive synthetic dates are fixed by a versioned recipe.
+No new dependencies, database connection or running Airflow service are required.
+
+```bash
+bash scripts/corpus.sh prepare
+bash scripts/corpus.sh build
+# A six-observation development check, isolated from the full corpus:
+bash scripts/corpus.sh build --profile smoke --root data/evaluation/c1-smoke
+```
+
+The default root is `data/evaluation/c1`. `plan.json` records the exact inputs and
+runtime versions. `features.jsonl` contains measured counts/rates, `labels.jsonl`
+contains evaluation truth and split assignments, and `index.jsonl` links each
+observation to its original run/event. `dataset.json` publishes the completed
+corpus with hashes and summaries. All generated artifacts remain ignored by Git.
+Use only its `feature_columns` allowlist for future numeric analysis; observation
+IDs, labels, scenarios, split names and generation parameters are not predictors.
+
+A repeat build verifies and retains original measurements without starting Spark
+or adding reused runs. `--max-new-runs N` deliberately pauses after N new runs and
+can be resumed with the same command without that limit. No completion manifest is
+published for an incomplete corpus. Changed inputs/configuration/evidence are
+rejected; use another `--root` for an intentional new corpus.
+
+See [the evaluation corpus guide](docs/evaluation-corpus.md) and
+[progress/learning notes](docs/PROGRESS.md) for the code path, measured results,
+reproducibility limits, labels versus statuses and a hands-on exercise. C1 is a
+small, deliberately clear synthetic corpus; detection rules, models and accuracy
+claims are not part of this batch.
+
+Measured full build (2026-12-03): **48 original runs, 4,453 input rows, 4,194 valid,
+259 quarantined**. There are 36 healthy observations and 12 incidents. Repeat
+verification preserved every published artifact and started no Spark JVM.

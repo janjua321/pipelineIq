@@ -1,10 +1,14 @@
-# PipelineIQ architecture through B5
+# PipelineIQ architecture through C1
 
 ```mermaid
 flowchart TD
+    Recipe[C1 seeded recipe and separate evaluation labels] --> Corpus[C1 corpus builder]
+    Corpus --> Source
+    Corpus --> Pipeline[Standalone retail pipeline]
     DAG[Airflow DAG] --> Worker[Pipeline worker in project environment]
-    Worker --> Bronze[Bronze Delta]
-    Source[Generated retail CSV] --> Bronze
+    Worker --> Pipeline
+    Source[Generated retail CSV] --> Pipeline
+    Pipeline --> Bronze[Bronze Delta]
     Bronze --> Validate[Retail validation and deduplication]
     Validate --> Silver[Silver Delta]
     Validate --> Quarantine[Quarantine Delta]
@@ -13,6 +17,7 @@ flowchart TD
     Quarantine --> Report
     Report --> Adapter[Retail monitoring adapter]
     Adapter --> Event[Contract-1 monitoring event]
+    Report --> Features[C1 numeric feature export and provenance index]
     Event --> Outbox[Retained attempt events]
     Outbox --> Publisher[Airflow publication task]
     Publisher --> Store[Generic transactional store]
@@ -32,7 +37,10 @@ flowchart TD
 - `api/` owns HTTP validation/translation, response models and status codes.
 - `orchestration/` owns DAG dependencies, attempt evidence, delivery and final verification.
 - `monitoring/history.py` owns bounded comparisons and totals with version/coverage rules.
+- `evaluation/` owns deterministic corpus inputs, split/label metadata, measured exports and completion verification.
 - JSON evidence and Delta data remain on disk; PostgreSQL stores measurements and references.
+- C1 uses an isolated local pipeline root and exports files; it does not automatically
+  submit evaluation observations to the operational PostgreSQL history.
 
 The diagram shows successful processing. Ordinary in-run failures also save reports
 that can be adapted and submitted. A6's completion manifest publishes the successful
@@ -56,7 +64,10 @@ Local deployment uses a project PostgreSQL cluster with a private Unix socket an
 an API bound to 127.0.0.1. Airflow uses a separate constrained environment and local
 SQLite metadata for manual DAG tests. Tasks share the project filesystem. The
 publication task runs after failures; final verification depends directly on both
-processing and publication success. ML, RAG and a web dashboard remain future work. See the [event contract](monitoring-events.md),
+processing and publication success. C1 executes the standalone pipeline from a
+seeded corpus plan, keeps evaluation labels out of numeric feature exports, and
+reuses verified original evidence on resume. ML, RAG and a web dashboard remain future work. See the [event contract](monitoring-events.md),
 [storage guide](monitoring-storage.md), [API guide](monitoring-api.md), and
 [orchestration guide](orchestration.md), [history guide](history.md), and
-[learning/progress log](PROGRESS.md) for the implemented behavior and measured tests.
+[evaluation corpus guide](evaluation-corpus.md), and [learning/progress log](PROGRESS.md)
+for the implemented behavior and measured tests.

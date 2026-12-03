@@ -1,10 +1,10 @@
 # PipelineIQ progress
 
-Current milestone: Milestone B complete through B5; local implementation and demonstrations verified.
-Milestone A1–A6 remains complete.
-Next proposed batch: C1 — Deterministic healthy/incident history for evaluation, after Milestone B review.
+Current milestone: C1 — deterministic evaluation corpus complete; measured build and verification recorded below.
+Milestones A1–A6 and B1–B5 remain complete.
+Next proposed batch: C2 — Transparent thresholds and rolling-baseline checks.
 
-Last learning-notes update: 2026-11-24. Read the learning checkpoint below to
+Last learning-notes update: 2026-12-03. Read the learning checkpoint below to
 understand the system, then use the verification sections to see what actually ran.
 Commands in this document assume you are in the repository root. Generated files
 exist on the development machine but are not on GitHub; on a fresh clone, follow
@@ -28,7 +28,9 @@ Authorization and Git:
 - 1836e37: B3 validated HTTP API and documentation, pushed.
 - On 2026-11-24 the developer authorized completing the rest of Milestone B and updating documentation.
 - 3514ac5: B4 Airflow orchestration, retry/failure checks and learning documentation, pushed.
-- B5 is the final Milestone B checkpoint; its commit contains this progress update.
+- 82e813e: B5 history comparisons and final Milestone B documentation, pushed.
+- On 2026-12-03 the developer authorized C1 and the necessary commits.
+- C1 is the current checkpoint; its commit contains the updated learning documentation.
 - Keep committing/pushing each authorized completed batch with updated progress and tests.
 - PIPELINEIQ_AGENT_BRIEF.md is local, ignored, and never tracked. Generated data,
   environments, runtimes, and caches remain ignored.
@@ -50,6 +52,7 @@ Completed:
 - B3: FastAPI submission, exact lookup, filtered pagination, readiness, strict input validation and OpenAPI docs.
 - B4: manual Airflow DAG, processing/delivery retries, retained failure events, final outcome verification and real DAG checks.
 - B5: PostgreSQL history report, version-aware comparisons, explicit unknown coverage and reuse-safe processing totals.
+- C1: versioned 48-observation evaluation corpus, separate features/labels, original-report provenance, resumable execution and verified immutable exports.
 
 **Learning checkpoint: understand what we have built**
 
@@ -275,14 +278,14 @@ Known limits:
   A retry starts a fresh attempt when no manifest exists. No automatic artifact cleanup yet.
 - JVM startup precedes the run lifecycle and its duration measurement. A JVM startup failure
   does not create a pipeline report. Ordinary in-run exceptions do create failed reports.
-- Deduplication is within a batch. Generator data uses one fixed UTC day. PostgreSQL
+- Deduplication is within a batch. Generator data defaults to one fixed UTC day; C1 supplies explicit synthetic dates. PostgreSQL
   collection, the API, local Airflow orchestration and history reporting are implemented;
   statistical checks, ML, RAG and the dashboard remain future work.
 - B1 exporter is manual single-writer tooling, with no ordering of stale/concurrent updates
   and no historical snapshot archive. B2 applies stricter lifecycle/conflict rules when persisting to PostgreSQL.
 - Evidence paths are references, not proof of publication or output integrity. A6 completion
   manifests remain authoritative. Monitoring export does not re-read Delta or verify artifacts.
-- B1–B5 are verified; developer hands-on review is pending. Milestone C has not started.
+- B1–B5 are verified. C1 builds the evaluation corpus; C2 and later work remain unimplemented.
 
 **Practice when returning to this project**
 
@@ -496,7 +499,7 @@ changed terminal copy conflicts (409) and leaves the original untouched.
 
 Further reading: [architecture](architecture.md), [storage setup and retention](monitoring-storage.md),
 [HTTP API guide](monitoring-api.md), and [event contract](monitoring-events.md).
-B4 and B5 checkpoints follow; current next batch is C1 after review.
+B4 and B5 checkpoints follow, then the C1 learning checkpoint. Current next batch is C2.
 
 
 **B4 checkpoint — Airflow orchestration (2026-11-24)**
@@ -665,5 +668,186 @@ Milestone B is complete as a local, tested implementation. The Airflow DAG is ma
 continuous scheduling/backfill input mapping, shared-host execution, full crash
 reconciliation and automated cleanup remain explicit limits. The API remains local
 and unauthenticated. The history report is bounded and does not perform ML or RAG.
-Next proposed batch: **C1 — Deterministic healthy/incident history for evaluation**,
-after the developer's Milestone B review. No Milestone C code was added.
+C1 is now implemented in the following checkpoint. No C2 rules or ML models have been added.
+
+**C1 checkpoint — reproducible evaluation history (2026-12-03)**
+
+C1 gives later detectors a known set of healthy and incident observations to work
+with. A scenario recipe controls the input; the real pipeline measures the result.
+We do not invent metrics from a label or call an injected incident a detected one.
+The full corpus has **48 original pipeline executions**, using recipe `c1-v1` and
+fixed seed `20261203`. Source days run from 2026-02-01 through 2026-03-20; these are
+synthetic data dates, not claims that the jobs ran on those days.
+
+| Split | Healthy | Incidents | Purpose for later batches |
+| --- | ---: | ---: | --- |
+| baseline | 24 | 0 | Learn the healthy reference distribution |
+| validation | 6 | 6 | Choose settings and investigate false alarms |
+| test | 6 | 6 | Measure frozen settings after development |
+
+A split is a named subset of observations. Keeping these subsets separate helps
+prevent leakage: using information that would not legitimately be available to a
+detector when it makes a prediction. Labels are evaluation answers, not inputs.
+The test scenarios use new seeds/dates but the same six incident families as
+validation, so this corpus does not measure generalization to unseen incident types.
+
+Start here:
+
+```bash
+# Inspect inputs without starting Java:
+bash scripts/corpus.sh prepare
+# Build the full corpus, or verify it if already complete:
+bash scripts/corpus.sh build
+# Optional six-observation development corpus in a different directory:
+bash scripts/corpus.sh build --profile smoke --root data/evaluation/c1-smoke
+```
+
+The entrypoint is [scripts/corpus.sh](../scripts/corpus.sh). It selects the project
+Python/Java environment and invokes `python -m evaluation.corpus`. In
+[evaluation/corpus.py](../evaluation/corpus.py), `main()` parses the command and
+calls `prepare()` or `build()`. Follow this path to understand one full build:
+
+1. `specifications()` makes the ordered recipe: observation ID, separate label and
+   split, synthetic day, source seed, requested volume and exact injection counts.
+2. `_prepare()` calls the existing `write_batch()` generator for each CSV. It counts
+   relevant source properties independently, records source hashes and runtime
+   versions, and publishes `plan.json`. Existing identical sources are reused;
+   conflicting ones are preserved and rejected.
+3. `build()` holds a corpus lock and starts one local Spark session when a batch
+   needs processing. `run_pipeline()` performs the existing Bronze → validation →
+   Silver/quarantine → Gold flow under the isolated `data/evaluation/c1/pipeline`
+   root. Every observation gets its own batch ID and original run UUID.
+4. `_published_report()` checks the A6 completion manifest, Delta hashes, original
+   report and source counts. `adapt_report()` makes a validated B1 event. Features
+   come from the actual report's counts/rates; the scenario name supplies no metric.
+5. Once every planned observation is available, the builder publishes
+   `features.jsonl`, `labels.jsonl` and `index.jsonl`. It writes `dataset.json` last
+   as the corpus completion marker, with totals, allowed feature columns and hashes.
+
+The generator gained `--event-date YYYY-MM-DD`, so each CSV actually contains its
+planned UTC day. The ordinary generator's default remains 2026-01-01 and its
+default generated values remain unchanged. An invalid/noncanonical date fails
+before a source file is created. No dependencies were added for C1.
+
+**How healthy and incident inputs become evidence**
+
+Healthy configurations request 90–110 rows and inject no defects. Incident
+configurations use the same generator with controlled duplicate keys, missing
+customers, invalid quantities/prices, volume reduction or an empty input. The plan
+records the exact requested counts. Quality categories can overlap, so their
+counts cannot be summed to infer the number of quarantined rows.
+
+Actual full-build results:
+
+| Scenario | Observations | Input | Valid | Quarantined |
+| --- | ---: | ---: | ---: | ---: |
+| healthy | 36 | 3,601 | 3,601 | 0 |
+| duplicate_spike | 2 | 209 | 158 | 51 |
+| null_customer_spike | 2 | 199 | 140 | 59 |
+| invalid_amount_spike | 2 | 204 | 126 | 78 |
+| volume_drop | 2 | 58 | 58 | 0 |
+| mixed_quality | 2 | 182 | 111 | 71 |
+| empty_batch | 2 | 0 | 0 | 0 |
+| Total | 48 | 4,453 | 4,194 | 259 |
+
+Reconciliation holds: **4,453 = 4,194 + 259**. There are 40 `completed` and eight
+`completed_with_warnings` runs. The two volume-drop and two empty-batch runs are
+incidents even though their execution status is `completed`: processing succeeded,
+but the arriving data volume was abnormal. C1 records that distinction; deciding
+when to alert is C2 work.
+
+For a concrete rate example, `c1-full-0028` contains 91 rows, 27 missing customer
+IDs, 64 valid rows and 27 quarantined rows. Its missing-customer rate is
+`27 / 91 = 0.2967032967...`. This value was measured from the pipeline report.
+For an empty input the denominator is zero, so the rate is null, not 0%.
+
+**What to read on disk**
+
+All paths below are under `data/evaluation/c1/` and remain local/ignored:
+
+| File or directory | What you learn from it |
+| --- | --- |
+| `plan.json` | What was requested, which split each observation belongs to, source hashes and runtime versions |
+| `source/c1-full-0028.csv` | Actual input rows for the example above |
+| `pipeline/batches/c1-full-0028.json` | Original successful run ID, authoritative Delta output locations and hashes |
+| `pipeline/metrics/<run-id>.json` | Measured original execution report, including duration and Gold output |
+| `events/c1-full-0028.json` | Generic B1 event produced from that report |
+| `features.jsonl` | One row per observation with six counts and four quality rates |
+| `labels.jsonl` | Evaluation truth, sequence, logical date and split |
+| `index.jsonl` | Join key, original run ID, status, measured duration, source hash and report/event references |
+| `dataset.json` | Completed dataset summary, feature-column allowlist and 196 artifact hashes |
+
+JSONL means one JSON object on each line. Join files by `observation_id`; do not
+rely on row position after sorting/filtering. That ID is only a join key. Its
+sequence can reveal a split, so future numeric analysis must use the explicit
+`feature_columns` allowlist. Scenario, label, split, date, seed, status, UUID and
+duration are excluded from that list. Duration remains real evidence in the index,
+but Java warmup and machine load would make it a misleading feature for this
+data-quality corpus. Evaluation runs are not automatically submitted to PostgreSQL.
+
+**What happens after an interruption or a second build**
+
+Use `--max-new-runs 3` to deliberately pause a new full build after three new
+executions. Its status is `incomplete`; no completed dataset is published. Run
+the same command without the budget to continue. Already completed observations
+are verified from their original reports, not invoked again as reused executions.
+This also handles an export interruption after a pipeline batch has committed.
+Failed processing attempts remain evidence and do not become corpus observations.
+
+The completed 48-observation corpus was verified again with Spark startup explicitly
+forbidden. All 196 listed artifacts and the final manifest retained their bytes
+and modification times. There were still exactly 48 original reports. Delta
+artifacts were also checked through the existing completion manifests.
+
+Same recipe/environment means repeatable source bytes, labels and quality results.
+A fresh execution still gets a new UUID, duration, timestamps and Delta files.
+Those are real execution details, not values to fake for byte-level reproducibility.
+Conflicting or tampered evidence is rejected; choose a new root for intentional
+changes. Moving a built corpus is unsupported because A6 manifests use absolute
+paths. Keep `dataset.json` as the completion requirement for future consumers.
+
+**Verification and next step**
+
+The unit checks cover recipe composition, disjoint IDs/seeds/dates, source-byte
+reproducibility across two roots, date validation, conflicting configuration and
+tampering. The real Spark integration test pauses, injects an export failure after
+a committed batch, resumes to six original observations, checks null-rate semantics,
+rejects changed labels, and proves a completed build does not start Spark.
+
+Measured verification for this checkpoint:
+
+- **170 tests passed, one warning in 93.25s**, exit 0, no skips, with actual Spark
+  and PostgreSQL enabled. Log: `.cache/c1-tests.log`. The warning is the existing
+  Starlette/HTTPX test-client deprecation; it was not suppressed.
+- The full 48-run build completed successfully. Log: `.cache/c1-full-build.log`;
+  authoritative outputs are under `data/evaluation/c1/`. Repeat verification
+  preserved hashes/mtime and run count while Spark startup was forbidden.
+- The package built offline successfully and includes `evaluation/corpus.py` and
+  the existing SQL migration. The local brief, generated data and caches are
+  excluded. Log: `.cache/c1-package.log`.
+- Documentation links, fenced shell examples and script syntax were checked.
+  No API, database, event-contract or Airflow DAG behavior changed in C1.
+
+To repeat the corpus checks and full regressions:
+
+```bash
+bash scripts/test.sh tests/unit/test_corpus.py tests/unit/test_generate.py \
+  tests/integration/test_corpus_build.py
+bash scripts/postgres.sh start
+export PIPELINEIQ_TEST_DATABASE_URL="host=$PWD/.cache/postgres-socket port=55432 dbname=pipelineiq_test"
+bash scripts/test.sh
+```
+
+The corpus itself needs neither PostgreSQL nor Airflow. The full regression command
+uses the dedicated PostgreSQL test database to verify the existing B features too.
+Detailed recipe, limitations and recovery rules are in
+[the evaluation corpus guide](evaluation-corpus.md).
+
+Exercise: trace `c1-full-0028` from its source through the completion manifest to
+its features and label. Then trace an `empty_batch` observation and explain why a
+completed job can have an incident label and an unknown quality rate. Finally,
+identify which file answers “what happened?” and which answers “what did we inject?”.
+
+Next proposed batch is **C2 — transparent thresholds and rolling baselines**.
+C1 supplies the evidence; it has not implemented those rules, trained a model,
+selected thresholds, simulated production drift or measured detection accuracy.

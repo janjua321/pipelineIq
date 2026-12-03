@@ -128,4 +128,6 @@ original exported files; use a separate copy for intentional invalid examples.
 B4 [Airflow orchestration](orchestration.md) and B5 [history reporting](history.md)
 are now implemented as separate entry points. The DAG publishes directly through
 the same store; it does not require the HTTP service. B5 is a CLI report, not a
-new HTTP endpoint. Next is C1 after Milestone B review.
+new HTTP endpoint. C1 now builds a separate [evaluation corpus](evaluation-corpus.md)
+from real local executions without requiring the API. Next is C2: transparent
+thresholds and rolling baselines.

@@ -87,5 +87,7 @@ Exercise: compare a healthy and incident run, then include a reused run. Predict
 which status count changes, which processing totals remain unchanged, and whether
 the reused run becomes the baseline for the next comparison. Check the JSON fields.
 
-Milestone B is complete through B5. Next is C1: collecting deterministic healthy
-and incident history for later statistical evaluation, after reviewing this milestone.
+Milestone B is complete through B5. C1 now builds a separate reproducible
+[evaluation corpus](evaluation-corpus.md) from real pipeline runs. Its labels are
+kept outside numeric features, and its local events are not automatically added
+to this operational PostgreSQL history. Next is C2: thresholds and rolling baselines.
