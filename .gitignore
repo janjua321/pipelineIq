@@ -28,8 +28,8 @@ derby.log
 *.log
 .DS_Store
 
-# Local documentation; README is the only tracked documentation entrypoint.
-/docs/
+# Keep documentation local except README and the learning guide.
+/docs/*
 *.md
 *.markdown
 *.mdown
@@ -44,6 +44,7 @@ derby.log
 *.odt
 *.rtf
 !/README.md
+!/docs/LEARNING_GUIDE.md
 # These text files configure installations; they are not prose documentation.
 !requirements*.txt
 !constraints*.txt
