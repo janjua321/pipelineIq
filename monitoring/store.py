@@ -16,7 +16,7 @@ class EventConflict(ValueError):
 def database_url() -> str:
     value = os.environ.get("PIPELINEIQ_DATABASE_URL")
     if not value:
-        raise ValueError("Set PIPELINEIQ_DATABASE_URL; see docs/monitoring-storage.md")
+        raise ValueError("Set PIPELINEIQ_DATABASE_URL; see README.md for PostgreSQL setup")
     return value
 
 

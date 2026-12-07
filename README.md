@@ -4,6 +4,13 @@ A local-first learning project for data pipeline observability and, eventually,
 evidence-grounded incident investigation. This README documents the runnable
 project; the local agent brief is intentionally excluded from version control.
 
+**Documentation policy:** README is the only tracked documentation. The `docs/`
+folder and other prose/document files are local-only and absent from fresh clones.
+The local `docs/LEARNING_GUIDE.md` explains the system from first principles,
+including function maps, workflows, design decisions and exercises. References
+to `docs/` below describe optional local notes, not files hosted by this repository.
+Dependency files such as `orchestration/requirements-airflow.txt` remain tracked.
+
 **Current scope: Milestones A/B and C1 evaluation history implemented.** Synthetic retail CSVs flow through raw Bronze
 Delta tables into typed, validated Silver tables and quarantine with reason codes.
 The end-to-end runner adds Gold, persisted run metrics, safe reruns, and retry isolation.
@@ -12,8 +19,8 @@ B2 persists events and named metrics in PostgreSQL. B3 adds a local FastAPI subm
 B4 adds a local Airflow DAG with processing retries and failure publication.
 B5 adds a bounded execution-history report. C1 builds real, reproducible evaluation
 observations with labels separate from measurements. Statistical checks and ML follow next.
-See [the monitoring contract](docs/monitoring-events.md) for B1's fields and semantics.
-See [the progress log](docs/PROGRESS.md) for actual verification results.
+See the monitoring contract (`docs/monitoring-events.md`, local only) for B1's fields and semantics.
+See the progress log (`docs/PROGRESS.md`, local only) for actual verification results.
 
 Repository: [janjua321/pipelineIq](https://github.com/janjua321/pipelineIq).
 
@@ -483,12 +490,13 @@ while local Delta outputs are reproduced with the commands above.
 - `docs/orchestration.md`, `docs/history.md`: setup, semantics and exercises for B4/B5.
 - `evaluation/corpus.py`, `scripts/corpus.sh`: versioned corpus preparation, execution, resume and export.
 - `docs/evaluation-corpus.md`: C1 split rules, leakage boundaries, provenance and exercises.
-- `docs/PROGRESS.md`: decisions, measured results, blockers, and next batch.
+- `docs/PROGRESS.md`: local decisions, measured results, blockers, and next batch.
+- `docs/LEARNING_GUIDE.md`: local beginner's handbook, function maps, complete workflows and exercises.
 
 Milestone B1–B5 are implemented: generic events, PostgreSQL storage, a local API,
 Airflow orchestration and a history report. C1 adds deterministic evaluation history;
 next is C2: transparent thresholds and rolling baselines.
-See the [architecture](docs/architecture.md) for subsystem boundaries.
+See the architecture (`docs/architecture.md`, local only) for subsystem boundaries.
 
 **Exercise:** inspect `data/quarantine/a2-incident-001` and find a row with multiple
 reason codes. Explain why adding per-reason counts can overcount bad rows, while
@@ -594,7 +602,7 @@ remain null, and an empty batch has a null rate. Revenue remains exact decimal
 text. A reused run keeps its separate execution ID and original-run reference;
 its counts and revenue describe reused outputs and must not be added as new work.
 
-The [full contract documentation](docs/monitoring-events.md) explains every field,
+The full contract documentation (`docs/monitoring-events.md`, local only) explains every field,
 source mapping, lifecycle and limitation. PostgreSQL collection is implemented in B2; see the storage guide below.
 
 Executed on 2026-11-21: 65 focused B1 tests passed, and the full suite passed
@@ -629,7 +637,7 @@ For this checkout's uv-based environment, use `.tools/bootstrap/bin/uv pip insta
 --python .venv/bin/python -e '.[dev,monitoring]'` with the existing cache configuration
 instead of pip. No new Spark execution is needed to submit saved events.
 
-See [the storage guide](docs/monitoring-storage.md) for migrations, lifecycle conflicts,
+See the storage guide (`docs/monitoring-storage.md`, local only) for migrations, lifecycle conflicts,
 retention, tests and shutdown. Identical submission is unchanged; running may become
 terminal; conflicting evidence is rejected. The database and generated events are ignored.
 
@@ -662,7 +670,7 @@ curl --fail-with-body 'http://127.0.0.1:8000/v1/runs?pipeline_id=retail_transact
 Submission returns 201 for a new execution, 200 for an update/identical redelivery,
 and 409 for conflicting evidence. GET supports exact execution lookup and filtered,
 bounded lists. Database outages produce 503; invalid events produce 422. The
-[API guide](docs/monitoring-api.md) covers all routes, status codes and examples.
+API guide (`docs/monitoring-api.md`, local only) covers all routes, status codes and examples.
 The service is for trusted local development, bound to loopback, without public
 authentication or deployment configuration. It never starts Spark or modifies Delta.
 
@@ -682,7 +690,7 @@ Verified on 2026-11-23: **146 tests passed** with real PostgreSQL and Spark enab
 (no skips), plus a live HTTP demonstration and database-restart persistence check.
 There was one Starlette/HTTPX test-client deprecation warning. The database held
 three measured executions (healthy, incident, reused) over two processed batches.
-The [progress log](docs/PROGRESS.md) records the detailed learning notes and results.
+The progress log (`docs/PROGRESS.md`, local only) records the detailed learning notes and results.
 
 
 ## Airflow orchestration (B4)
@@ -703,7 +711,7 @@ verifies success. Processing retries once; event delivery retries twice. A faile
 processing task remains a failed DAG even if failure publication succeeds. A6
 protects batch outputs on retry; B2 protects events on duplicate delivery.
 
-See the [orchestration guide](docs/orchestration.md) for the task graph, retained
+See the orchestration guide (`docs/orchestration.md`, local only) for the task graph, retained
 artifacts, startup failures, environment choices, limitations and real DAG checks.
 Airflow metadata is local SQLite under ignored `data/airflow`; monitoring events
 remain in PostgreSQL. This local test workflow does not require a persistent scheduler.
@@ -728,7 +736,7 @@ become comparison baselines. Unknown values stay unknown. Quality summaries divi
 summed counts by summed denominators. Window size and truncation are explicit;
 these are bounded comparisons, not all-time totals or anomaly alerts.
 
-See [the history guide](docs/history.md) for coverage, version boundaries and examples.
+See the history guide (`docs/history.md`, local only) for coverage, version boundaries and examples.
 At the 2026-11-24 checkpoint, five development executions represented four successful
 processing runs plus one reuse: **220 input, 191 valid, 29 quarantined rows** in the
 processing totals. The new incident run had 20 input, 15 valid and 5 quarantined rows.
@@ -780,8 +788,8 @@ can be resumed with the same command without that limit. No completion manifest 
 published for an incomplete corpus. Changed inputs/configuration/evidence are
 rejected; use another `--root` for an intentional new corpus.
 
-See [the evaluation corpus guide](docs/evaluation-corpus.md) and
-[progress/learning notes](docs/PROGRESS.md) for the code path, measured results,
+See the evaluation corpus guide (`docs/evaluation-corpus.md`, local only) and
+progress/learning notes (`docs/PROGRESS.md`, local only) for the code path, measured results,
 reproducibility limits, labels versus statuses and a hands-on exercise. C1 is a
 small, deliberately clear synthetic corpus; detection rules, models and accuracy
 claims are not part of this batch.
@@ -789,3 +797,8 @@ claims are not part of this batch.
 Measured full build (2026-12-03): **48 original runs, 4,453 input rows, 4,194 valid,
 259 quarantined**. There are 36 healthy observations and 12 incidents. Repeat
 verification preserved every published artifact and started no Spark JVM.
+
+The last full regression checkpoint (2026-12-03) was **170 tests passed, one
+existing Starlette/HTTPX deprecation warning, no skips**, with real Spark and
+PostgreSQL enabled. The 2026-12-07 documentation update adds a local beginner's
+handbook and changes documentation tracking; it does not add C2 functionality.

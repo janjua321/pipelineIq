@@ -28,6 +28,26 @@ derby.log
 *.log
 .DS_Store
 
+# Local documentation; README is the only tracked documentation entrypoint.
+/docs/
+*.md
+*.markdown
+*.mdown
+*.mdx
+*.rst
+*.adoc
+*.asciidoc
+*.txt
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+!/README.md
+# These text files configure installations; they are not prose documentation.
+!requirements*.txt
+!constraints*.txt
+
 # Local agent instructions and workspace settings
 PIPELINEIQ_AGENT_BRIEF.md
 .agents/
